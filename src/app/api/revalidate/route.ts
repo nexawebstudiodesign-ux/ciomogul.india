@@ -10,6 +10,7 @@ import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { parseBody } from "next-sanity/webhook";
 import { clientIp, rateLimited, safeEqual } from "@/lib/security";
+import { syncToSupabase } from "@/lib/supabase/sync";
 
 const SIGNATURE_HEADER = "sanity-webhook-signature";
 
@@ -47,5 +48,9 @@ export async function POST(req: NextRequest) {
 
   // "max" = serve stale while the next request triggers a background refresh.
   revalidateTag("sanity", "max");
-  return NextResponse.json({ ok: true, revalidated: "sanity" });
+
+  // Sync magazines & articles to Supabase in the background (best-effort).
+  const sync = await syncToSupabase();
+
+  return NextResponse.json({ ok: true, revalidated: "sanity", supabase: sync.synced });
 }
