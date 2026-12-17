@@ -91,3 +91,22 @@ export { safeHref } from "@/lib/safeHref";
 
 // Email addresses without characters that could break out of HTML or headers.
 export const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+
+/** Parse a comma-separated email list, append optional defaults, and deduplicate case-insensitively. */
+export function parseEmailList(raw: string | undefined, extra: string[] = []): string[] {
+  const parsed = (raw ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => EMAIL_RE.test(s));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const addr of [...parsed, ...extra]) {
+    const trimmed = addr.trim();
+    if (!EMAIL_RE.test(trimmed)) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}

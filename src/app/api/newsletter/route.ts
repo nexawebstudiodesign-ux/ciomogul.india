@@ -8,7 +8,7 @@ import { Resend } from "resend";
 import { getAnonClient, getServiceClient } from "@/lib/supabase/admin";
 import { unsubscribeUrl } from "@/lib/newsletter";
 import { welcomeEmail } from "@/lib/email/templates";
-import { BadRequest, EMAIL_RE, clientIp, isSameOrigin, rateLimited, readJson } from "@/lib/security";
+import { BadRequest, EMAIL_RE, clientIp, isSameOrigin, parseEmailList, rateLimited, readJson } from "@/lib/security";
 
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) {
@@ -96,10 +96,11 @@ export async function POST(req: Request) {
     try {
       const mail = welcomeEmail(unsubscribeUrl(email));
       const unsubscribe = unsubscribeUrl(email);
+      const replyTo = parseEmailList(process.env.CONTACT_TO_EMAIL, ["info@ciomogulindia.com"]);
       const { error } = await new Resend(resendKey).emails.send({
         from: process.env.CONTACT_FROM_EMAIL || "CIO Mogul India <onboarding@resend.dev>",
         to: email,
-        replyTo: process.env.CONTACT_TO_EMAIL || "info@ciomogulindia.com",
+        replyTo,
         subject: mail.subject,
         html: mail.html,
         text: mail.text,

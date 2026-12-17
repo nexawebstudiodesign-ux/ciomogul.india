@@ -6,7 +6,9 @@ import { createClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
 import { NextResponse } from "next/server";
 import { confirmationEmail, notificationEmail } from "@/lib/email/templates";
-import { BadRequest, EMAIL_RE, clientIp, isSameOrigin, rateLimited, readJson } from "@/lib/security";
+import { BadRequest, EMAIL_RE, clientIp, isSameOrigin, parseEmailList, rateLimited, readJson } from "@/lib/security";
+
+const CLIENT_CONTACT_EMAIL = "info@ciomogulindia.com";
 
 type Body = {
   name?: unknown;
@@ -91,24 +93,28 @@ export async function POST(req: Request) {
   if (resendKey) {
     const resend = new Resend(resendKey);
     const from = process.env.CONTACT_FROM_EMAIL || "CIO Mogul India <onboarding@resend.dev>";
-    const teamInbox = process.env.CONTACT_TO_EMAIL || "info@ciomogulindia.com";
+    const teamRecipients = parseEmailList(process.env.CONTACT_TO_EMAIL, [CLIENT_CONTACT_EMAIL]);
     const submission = { name, email, subject, message };
 
     // Team copy. Reply-To is the visitor, so replying goes straight to them.
-    try {
-      const mail = notificationEmail(submission);
-      const { error } = await resend.emails.send({
-        from,
-        to: teamInbox,
-        replyTo: email,
-        subject: mail.subject,
-        html: mail.html,
-        text: mail.text,
-      });
-      if (error) throw error;
-      emailed = true;
-    } catch (err) {
-      console.error("[contact] team email failed:", err);
+    // Sent per recipient so one address failing (e.g. Resend test-mode limit)
+    // does not block delivery to the other recipients.
+    const teamMail = notificationEmail(submission);
+    for (const recipient of teamRecipients) {
+      try {
+        const { error } = await resend.emails.send({
+          from,
+          to: recipient,
+          replyTo: email,
+          subject: teamMail.subject,
+          html: teamMail.html,
+          text: teamMail.text,
+        });
+        if (error) throw error;
+        emailed = true;
+      } catch (err) {
+        console.error(`[contact] team email failed (${recipient}):`, err);
+      }
     }
 
     // Visitor copy. Replies go to the team inbox. Until a domain is verified in
@@ -118,7 +124,7 @@ export async function POST(req: Request) {
       const { error } = await resend.emails.send({
         from,
         to: email,
-        replyTo: teamInbox,
+        replyTo: teamRecipients,
         subject: mail.subject,
         html: mail.html,
         text: mail.text,
